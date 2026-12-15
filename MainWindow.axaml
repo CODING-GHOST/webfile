@@ -19,7 +19,7 @@
       <Button Grid.Column="3" Name="RemoveButton" Content="移除" Click="Remove"/>
     </Grid>
     <Grid Grid.Row="2">
-      <ListBox Name="Folders" SelectionMode="Multiple,Toggle" DoubleTapped="Rename" SelectionChanged="Selection">
+      <ListBox Name="Folders" SelectionMode="Multiple" DoubleTapped="Rename" SelectionChanged="Selection">
         <ListBox.ContextMenu>
           <ContextMenu>
             <MenuItem Header="打开本地目录" Click="OpenFolder"/>

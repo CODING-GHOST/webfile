@@ -50,10 +50,9 @@ public partial class MainWindow : Window
     }
 
     // Refuse to start if the saved credentials are unavailable.
-    internal async void Start(object sender, EventArgs args)
+    internal async void Start(bool smokeTest)
     {
-        Opened -= Start;
-        try { settings = AppSettings.Load(); }
+        try { settings = smokeTest ? new AppSettings { StartServer = false } : AppSettings.Load(); }
         catch (Exception error)
         {
             await Error(error);

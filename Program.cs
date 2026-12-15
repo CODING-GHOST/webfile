@@ -46,7 +46,14 @@ internal sealed class Program : Application
         var desktop = (IClassicDesktopStyleApplicationLifetime)ApplicationLifetime;
         using var icon = AssetLoader.Open(new Uri("avares://WebFile/assets/WebFile.ico"));
         var window = new MainWindow { Icon = new WindowIcon(icon) };
-        if (!IsSmokeTest(desktop.Args)) window.Opened += window.Start;
+        var smoke = IsSmokeTest(desktop.Args);
+        // Only load settings once, even when the tray reopens the window.
+        void FirstOpen(object sender, EventArgs args)
+        {
+            window.Opened -= FirstOpen;
+            window.Start(smoke);
+        }
+        window.Opened += FirstOpen;
         desktop.MainWindow = window;
         var menu = new NativeMenu();
         var show = new NativeMenuItem("显示 WebFile");
@@ -70,7 +77,7 @@ internal sealed class Program : Application
             tray.Dispose();
             window.Stop();
         };
-        if (IsSmokeTest(desktop.Args))
+        if (smoke)
             window.Opened += (_, _) => DispatcherTimer.RunOnce(() => desktop.Shutdown(), TimeSpan.FromSeconds(1));
         else
             _ = Listen(window, stop.Token);

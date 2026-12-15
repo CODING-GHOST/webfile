@@ -57,6 +57,17 @@ internal static class ServerTests
                 config.Username = "test";
                 config.SetPassword("秘密");
                 Check("password check", config.PasswordCheck()("秘密") && !config.PasswordCheck()("bad") && !config.ProtectedPassword.Contains("秘密"));
+                var serializer = new System.Xml.Serialization.XmlSerializer(typeof(AppSettings));
+                using var xml = new MemoryStream();
+                serializer.Serialize(xml, config);
+                xml.Position = 0;
+                var loaded = (AppSettings)serializer.Deserialize(xml);
+                Check("saved credentials", loaded.Username == "test" && loaded.PasswordCheck()("秘密"));
+                loaded.ProtectedPassword = "broken!";
+                var rejected = false;
+                try { server.Configure(loaded); }
+                catch (Exception e) when (e is FormatException or InvalidDataException) { rejected = true; }
+                Check("reject malformed credentials", rejected);
                 server.Configure(config);
                 Check("auth required", Request(port, "GET", "/").StartsWith("HTTP/1.1 401"));
                 var auth = "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("test:秘密")) + "\r\n";
