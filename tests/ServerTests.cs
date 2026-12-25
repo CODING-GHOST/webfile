@@ -61,8 +61,20 @@ internal static class ServerTests
                 using var xml = new MemoryStream();
                 serializer.Serialize(xml, config);
                 xml.Position = 0;
-                var loaded = (AppSettings)serializer.Deserialize(xml);
+                var loaded = AppSettings.Read(xml);
                 Check("saved credentials", loaded.Username == "test" && loaded.PasswordCheck()("秘密"));
+                Check("legacy folders", loaded.Folders[0].Path == root && loaded.Folders[0].Name == "TD");
+                loaded.StartServer = false;
+                loaded.Port = 7788;
+                loaded.Folders.Add(new SharedFolder { Name = "中文 & <共享>", Path = root });
+                using var saved = new MemoryStream();
+                loaded.Write(saved);
+                saved.Position = 0;
+                var legacy = (AppSettings)serializer.Deserialize(saved);
+                Check("legacy reader", !legacy.StartServer && legacy.Port == 7788 && legacy.PasswordCheck()("秘密"));
+                saved.Position = 0;
+                var restored = AppSettings.Read(saved);
+                Check("XML round trip", restored.Folders[1].Name == "中文 & <共享>" && restored.PasswordCheck()("秘密"));
                 loaded.ProtectedPassword = "broken!";
                 var rejected = false;
                 try { server.Configure(loaded); }

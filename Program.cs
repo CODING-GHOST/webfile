@@ -47,6 +47,18 @@ internal sealed class Program : Application
         using var icon = AssetLoader.Open(new Uri("avares://WebFile/assets/WebFile.ico"));
         var window = new MainWindow { Icon = new WindowIcon(icon) };
         var smoke = IsSmokeTest(desktop.Args);
+        if (smoke)
+        {
+            // 在原生发布包中验证配置读写，避免触碰用户的磁盘配置。
+            using var stream = new MemoryStream();
+            var sample = new AppSettings { StartServer = false };
+            sample.SetPassword("测试");
+            sample.Write(stream);
+            stream.Position = 0;
+            var restored = AppSettings.Read(stream);
+            if (restored.StartServer || !restored.PasswordCheck()("测试"))
+                throw new InvalidDataException("配置读写检查失败。");
+        }
         // Only load settings once, even when the tray reopens the window.
         void FirstOpen(object sender, EventArgs args)
         {

@@ -41,7 +41,9 @@ dotnet run -c Release -- --smoke-test
 
 桌面启动检查自动退出，不加载个人配置或启动 HTTP 服务。
 
-在对应平台使用 PowerShell 7 打包，输出到 dist 目录。Windows 可选用 -ToolDirectory 指定额外复制目录。macOS 需要 Xcode 命令行工具。
+Release 发布默认使用 Native AOT 和链接裁剪，程序与所需的 .NET 代码一起编译为原生可执行文件。请保留同目录的图形库。升级时请解压到空目录，以免旧版运行时文件残留。配置独立保存在用户目录中。
+
+在对应平台使用 PowerShell 7 打包，输出到 dist 目录。Windows 需要 Visual Studio Build Tools 的“使用 C++ 的桌面开发”工作负载和 Windows SDK，可选用 -ToolDirectory 指定额外复制目录。macOS 需要 Xcode 命令行工具。
 
 ```powershell
 ./package.ps1 -Runtime win-x64

@@ -19,10 +19,10 @@ jobs:
             rid: win-x64
           - os: macos-latest
             rid: osx-arm64
-          - os: macos-latest
+          - os: macos-15-intel
             rid: osx-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -34,6 +34,16 @@ jobs:
       - name: Package desktop
         shell: pwsh
         run: ./package.ps1 -Runtime ${{ matrix.rid }}
+      - name: 检查原生包文件和体积
+        shell: pwsh
+        run: |
+          $zip = [IO.Compression.ZipFile]::OpenRead("$PWD/dist/WebFile-${{ matrix.rid }}.zip")
+          $files = $zip.Entries | Where-Object Name
+          $files | Format-Table FullName,Length
+          $size = ($files | Measure-Object Length -Sum).Sum
+          "$($files.Count) files, $size bytes" >> $env:GITHUB_STEP_SUMMARY
+          if ($files.FullName -match '(WebFile\.dll|coreclr\.dll|\.pdb$|\.dSYM/)') { throw 'Unexpected runtime or debug files' }
+          $zip.Dispose()
       - name: Launch Windows app
         if: runner.os == 'Windows'
         shell: pwsh
@@ -47,9 +57,7 @@ jobs:
           cd "$RUNNER_TEMP/check"
           codesign --verify --deep --strict WebFile.app
           file WebFile.app/Contents/MacOS/WebFile
-          if [[ "${{ matrix.rid }}" == "osx-arm64" ]]; then
-            WebFile.app/Contents/MacOS/WebFile --smoke-test
-          fi
+          WebFile.app/Contents/MacOS/WebFile --smoke-test
       - uses: actions/upload-artifact@v7
         with:
           name: WebFile-${{ matrix.rid }}
@@ -74,5 +82,5 @@ jobs:
         run: |
           sha256sum *.zip > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "WebFile $GITHUB_REF_NAME" --notes "Windows x64 · macOS Apple Silicon (osx-arm64) / Intel (osx-x64). 自包含版本，无需安装 .NET。macOS 应用未经 Apple 公证。仅在可信局域网使用。" \
+            --title "WebFile $GITHUB_REF_NAME" --notes "Windows x64 · macOS Apple Silicon (osx-arm64) / Intel (osx-x64)。使用 Native AOT 编译和裁剪，无需安装 .NET。macOS 应用未经 Apple 公证。仅在可信局域网使用。" \
             *.zip SHA256SUMS.txt

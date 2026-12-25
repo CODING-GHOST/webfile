@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
-using System.Xml.Serialization;
+using System.Linq;
+using System.Xml.Linq;
 
 namespace WebFile
 {
@@ -70,18 +71,51 @@ namespace WebFile
         public static readonly string SettingsPath = System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WebFile", "settings.xml");
 
-        // Load user-scoped settings; malformed settings are reported instead of silently enabling anonymous access.
+        // 从当前用户的配置文件加载设置。
         public static AppSettings Load()
         {
             if (!File.Exists(SettingsPath)) return new AppSettings();
-            using (var stream = File.OpenRead(SettingsPath))
+            using var stream = File.OpenRead(SettingsPath);
+            return Read(stream);
+        }
+
+        // 显式读取旧版 XML 字段，避免原生编译时依赖反射生成序列化代码。
+        public static AppSettings Read(Stream stream)
+        {
+            var root = XElement.Load(stream);
+            if (root.Name != "AppSettings") throw new InvalidDataException("配置根节点无效。");
+            var settings = new AppSettings
             {
-                var settings = (AppSettings)new XmlSerializer(typeof(AppSettings)).Deserialize(stream);
-                if (settings.Port < 1 || settings.Port > 65535 || settings.Folders == null)
-                    throw new InvalidDataException("配置中的端口或目录无效。");
-                settings.PasswordCheck();
-                return settings;
+                Port = (int)root.Element("Port"),
+                Username = root.Element("Username")?.Value ?? throw new InvalidDataException("缺少用户名字段。"),
+                ProtectedPassword = root.Element("ProtectedPassword")?.Value ?? throw new InvalidDataException("缺少密码字段。"),
+                StartServer = (bool)root.Element("StartServer")
+            };
+            if (settings.Port is < 1 or > 65535) throw new InvalidDataException("配置端口无效。");
+            var folders = root.Element("Folders") ?? throw new InvalidDataException("缺少共享目录列表。");
+            foreach (var folder in folders.Elements("SharedFolder"))
+            {
+                var name = folder.Element("Name")?.Value;
+                var path = folder.Element("Path")?.Value;
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(path))
+                    throw new InvalidDataException("共享目录的名称或路径无效。");
+                settings.Folders.Add(new SharedFolder { Name = name, Path = path });
             }
+            settings.PasswordCheck();
+            return settings;
+        }
+
+        // 保持旧版字段名称和层级，供新旧程序互相读取。
+        public void Write(Stream stream)
+        {
+            new XElement("AppSettings",
+                new XElement("Port", Port),
+                new XElement("Username", Username),
+                new XElement("ProtectedPassword", ProtectedPassword),
+                new XElement("StartServer", StartServer),
+                new XElement("Folders", Folders.Select(folder => new XElement("SharedFolder",
+                    new XElement("Name", folder.Name), new XElement("Path", folder.Path)))))
+                .Save(stream);
         }
 
         // Replace the settings atomically so interruptions do not truncate the previous configuration.
@@ -90,7 +124,7 @@ namespace WebFile
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SettingsPath));
             var temporary = SettingsPath + ".tmp";
             using (var stream = File.Create(temporary))
-                new XmlSerializer(typeof(AppSettings)).Serialize(stream, this);
+                Write(stream);
             if (File.Exists(SettingsPath)) File.Replace(temporary, SettingsPath, null);
             else File.Move(temporary, SettingsPath);
         }
